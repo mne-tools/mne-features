@@ -32,6 +32,30 @@ def test_time_corr():
                                           include_diag=False), expected)
 
 
+def test_max_cross_corr_lag_direction():
+    # The second channel lags the first by exactly half a second.
+    x = np.zeros(32)
+    x[6:10] = [1, -2, 3, -2]
+    pair = np.array([x, np.roll(x, 4)])
+    for dtype in (np.float32, np.float64):
+        for signals in (pair, pair[::-1]):
+            signals = signals.astype(dtype)
+            z = ((signals - signals.mean(axis=1, keepdims=True)) /
+                 signals.std(axis=1, ddof=1, keepdims=True))
+            corr = np.correlate(z[0], z[1], mode='full')
+            lags = np.arange(-4, 5)
+            overlap = x.size - np.abs(lags)
+            expected = np.max(np.abs(corr[x.size - 1 + lags]) / overlap)
+            actual = compute_max_cross_corr(8., signals)
+            assert_almost_equal(actual[0], expected, decimal=6)
+
+
+def test_max_cross_corr_short_epoch():
+    # Only evaluate lags with overlapping samples.
+    pair = np.array([[1., -1., 0.], [0., 1., -1.]])
+    assert_almost_equal(compute_max_cross_corr(64., pair), [1.])
+
+
 def test_shape_output_max_cross_corr():
     feat = compute_max_cross_corr(sfreq, data[0, :, :], include_diag=True)
     feat_nodiag = compute_max_cross_corr(sfreq, data[0, :, :],
