@@ -71,48 +71,48 @@ def _max_cross_corr(sfreq, data, include_diag=False):
         ``include_diag`` is False.
     """
     n_channels, n_times = data.shape
-    n_tau = int(0.5 * sfreq)
-    taus = np.arange(-n_tau, n_tau)
+    n_tau = min(int(0.5 * sfreq), n_times - 1)
     if include_diag:
         n_coefs = n_channels * (n_channels + 1) // 2
     else:
         n_coefs = n_channels * (n_channels - 1) // 2
     max_cc = np.empty((n_coefs,), dtype=data.dtype)
     for s, k, l in _idxiter(n_channels, include_diag=include_diag):
-        max_cc_ij = np.empty((2 * n_tau,))
-        for tau in taus:
-            if tau < 0:
-                _tau = -tau
-            else:
-                _tau = tau
-            x_m = 0
-            y_m = 0
-            for j in range(n_times):
-                x_m += data[k, j]
-                y_m += data[l, j]
-            x_m /= n_times
-            y_m /= n_times
-            x_v = 0
-            y_v = 0
-            for j in range(n_times):
-                x_v += (data[k, j] - x_m) * (data[k, j] - x_m)
-                y_v += (data[l, j] - y_m) * (data[l, j] - y_m)
-            x_v /= (n_times - 1)
-            y_v /= (n_times - 1)
-            x_v = sqrt(x_v)
-            y_v = sqrt(y_v)
-            cc = 0
-            for j in range(0, n_times - _tau):
-                cc += ((data[k, j + _tau] - x_m) / x_v) * ((data[l, j] -
-                                                            y_m) / y_v)
-            cc /= (n_times - _tau)
-            max_cc_ij[tau + n_tau] = abs(cc)
-        max_cc[s] = np.max(max_cc_ij)
+        x_m = 0
+        y_m = 0
+        for j in range(n_times):
+            x_m += data[k, j]
+            y_m += data[l, j]
+        x_m /= n_times
+        y_m /= n_times
+        x_v = 0
+        y_v = 0
+        for j in range(n_times):
+            x_v += (data[k, j] - x_m) * (data[k, j] - x_m)
+            y_v += (data[l, j] - y_m) * (data[l, j] - y_m)
+        x_v /= (n_times - 1)
+        y_v /= (n_times - 1)
+        x_v = sqrt(x_v)
+        y_v = sqrt(y_v)
+        # Both lag directions are needed: either channel may lead.
+        max_cc[s] = 0.
+        for tau in range(-n_tau, n_tau + 1):
+            x_start = max(tau, 0)
+            y_start = max(-tau, 0)
+            overlap = n_times - abs(tau)
+            cc = 0.
+            for j in range(overlap):
+                cc += (((data[k, j + x_start] - x_m) / x_v) *
+                       ((data[l, j + y_start] - y_m) / y_v))
+            max_cc[s] = np.maximum(max_cc[s], abs(cc / overlap))
     return max_cc
 
 
 def compute_max_cross_corr(sfreq, data, include_diag=False):
     """Maximum linear cross-correlation.
+
+    Search both lag directions up to half a second (inclusive),
+    using only lags for which the two signals overlap.
 
     Parameters
     ----------
